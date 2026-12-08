@@ -1,0 +1,45 @@
+# Example Botola Pro match config. Copy this file per match:
+#   configs/matches/<season>_md<NN>_<HOME>_<AWAY>.yaml
+#
+# Jersey colours are RGB as they appear ON THE BROADCAST (lighting changes them a lot),
+# not official kit colours. Get them with:
+#   python scripts/suggest_jersey_colors.py --video data/videos/<file>.mp4
+
+match:
+  id: 2026-27_md00_HOME_AWAY          # unique id; used as the output folder name
+  competition: Botola Pro
+  season: 2026-27
+  matchday: null
+  date: null                          # e.g. 2026-12-06
+
+home:
+  name: Home FC
+  player_color: [200, 30, 40]         # placeholder — calibrate per match
+  goalkeeper_color: [30, 30, 30]      # placeholder — calibrate per match
+
+away:
+  name: Away FC
+  player_color: [240, 240, 240]       # placeholder — calibrate per match
+  goalkeeper_color: [250, 200, 0]     # placeholder — calibrate per match
+
+video:
+  path: data/videos/example.mp4
+  youtube_url: null                   # where the footage came from (for traceability)
+  start_seconds: 0                    # skip pre-match studio / walk-out
+
+pitch:                                # check the stadium; FIFA standard is 105 x 68
+  length_m: 105
+  width_m: 68
+
+models:
+  object_detection: models/weights/object-detection.pt
+  keypoints_detection: models/weights/keypoints-detection.pt
+  object_conf: 0.5
+  ball_conf: 0.05
+  field_conf: 0.3
+  keypoint_conf: 0.7
+
+processing:
+  output_dir: data/outputs
+  batch_size: 10
+  save_video: true                    # annotated video; turn off for full 90' runs to save disk

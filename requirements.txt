@@ -6,3 +6,7 @@ torch==2.4.1+cu118
 ultralytics==8.3.7
 roboflow==1.1.47
 opencv-python==4.10.0.84
+
+# Botola Pro layer
+PyYAML>=6.0
+yt-dlp>=2024.10.0

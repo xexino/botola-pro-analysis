@@ -26,7 +26,8 @@ class FootballVideoProcessor(AbstractAnnotator, AbstractVideoProcessor):
     def __init__(self, obj_tracker: ObjectTracker, kp_tracker: KeypointsTracker, 
                  club_assigner: ClubAssigner, ball_to_player_assigner: BallToPlayerAssigner, 
                  top_down_keypoints: np.ndarray, field_img_path: str, 
-                 save_tracks_dir: Optional[str] = None, draw_frame_num: bool = True) -> None:
+                 save_tracks_dir: Optional[str] = None, draw_frame_num: bool = True,
+                 real_field_length: float = 105.0, real_field_width: float = 68.0) -> None:
         """
         Initializes the video processor with necessary components for tracking, annotations, and saving tracks.
 
@@ -39,6 +40,8 @@ class FootballVideoProcessor(AbstractAnnotator, AbstractVideoProcessor):
             field_img_path (str): Path to the image of the football field used for projection.
             save_tracks_dir (Optional[str]): Directory to save tracking information. If None, no tracks will be saved.
             draw_frame_num (bool): Whether or not to draw current frame number on the output video.
+            real_field_length (float): Real pitch length in metres (used for speed / distance).
+            real_field_width (float): Real pitch width in metres (used for speed / distance).
         """
 
         self.obj_tracker = obj_tracker
@@ -53,8 +56,8 @@ class FootballVideoProcessor(AbstractAnnotator, AbstractVideoProcessor):
         if self.draw_frame_num:
             self.frame_num_annotator = FrameNumberAnnotator() 
 
+        self.save_tracks_dir = save_tracks_dir
         if save_tracks_dir:
-            self.save_tracks_dir = save_tracks_dir
             self.writer = TracksJsonWriter(save_tracks_dir)
         
         field_image = cv2.imread(field_img_path)
@@ -65,7 +68,9 @@ class FootballVideoProcessor(AbstractAnnotator, AbstractVideoProcessor):
         field_image = cv2.cvtColor(field_image, cv2.COLOR_GRAY2BGR)
 
         # Initialize the speed estimator with the field image's dimensions
-        self.speed_estimator = SpeedEstimator(field_image.shape[1], field_image.shape[0])
+        self.speed_estimator = SpeedEstimator(field_image.shape[1], field_image.shape[0],
+                                              real_field_length=real_field_length,
+                                              real_field_width=real_field_width)
         
         self.frame_num = 0
 

@@ -12,3 +12,13 @@ models/weights
 config.py
 old-object_tracker.py
 *_tracks.json
+*_tracks.jsonl
+
+# Botola Pro data (downloaded matches, tracks, reports) — never commit footage
+data/videos/*
+data/outputs/*
+!data/videos/.gitkeep
+!data/outputs/.gitkeep
+*.webm
+*.mkv
+*.part

@@ -1,71 +1,92 @@
+# Botola Pro Analysis
 
-# Football Analysis
+Computer-vision analysis of **Botola Pro** (Moroccan first division) matches from public broadcast
+footage (YouTube): player/ball/referee tracking, team assignment by shirt colour, projection onto a
+2D pitch, possession, speed and distance — then a per-match report.
 
-A comprehensive tool for processing and analyzing video footage, producing detailed insights into gameplay and player performance enhancing game understanding and performance evaluation.
+Built on [mradovic38/football-analysis](https://github.com/mradovic38/football-analysis) (MIT,
+imported at commit `1aaac24`). See [LICENSE](LICENSE).
 
-![image](https://github.com/user-attachments/assets/68826a6f-2bee-48e2-ac44-69d1cc648a05)
+## Workflow for one match
 
-
-## ⚽ Features
-1. [Comprehensive Object Detection and Tracking](#comprehensive-object-detection-and-tracking)
-2. [Field Keypoint Detection](#field-keypoint-detection)
-3. [Player Club Assignment](#player-club-assignment)
-4. [Real-World Position Mapping](#real-world-position-mapping)
-5. [Dynamic Voronoi Diagram](#dynamic-voronoi-diagram)
-6. [Ball Possession Calculation](#ball-possession-calculation)
-7. [Speed Estimation](#speed-estimation)
-8. [Live Video Preview](#live-video-preview)
-9. [Tracking Data Storage](#tracking-data-storage)
-
-
-## ❓ How to Run
-
-
-### Clone the Repository:
-Clone the project repository to your local machine:
 ```bash
-git clone https://github.com/mradovic38/football_analysis.git
-cd football_analysis
+pip install -r requirements.txt          # torch line needs the CUDA wheel index, see below
+
+# 1. Get the footage (official league/club uploads or footage you have rights to use)
+python scripts/download_match.py "<youtube-url>" --name 2026-27_md05_RCA_WAC
+#    or a section only:  --section 00:02:30-00:48:00
+
+# 2. Create the match config
+cp configs/matches/example.yaml configs/matches/2026-27_md05_RCA_WAC.yaml
+#    edit teams, video.path, start_seconds, pitch size
+
+# 3. Calibrate shirt colours as they look on this broadcast
+python scripts/suggest_jersey_colors.py --video data/videos/2026-27_md05_RCA_WAC.mp4 --start 300
+#    paste the RGB values into the YAML; check data/outputs/_jersey_samples/*.jpg for home vs away
+
+# 4. Run the analysis (headless on a GPU server / Colab: --no-preview; full 90 min: --no-video)
+python run_match.py configs/matches/2026-27_md05_RCA_WAC.yaml --no-preview
+
+# 5. Read data/outputs/<match.id>/report.md  (rebuild any time: python scripts/match_report.py data/outputs/<match.id>)
 ```
 
-### Prerequisites
-- Ensure you have **Python 3.6 or later** installed.
-- Install the required packages using pip:
-```bash
-pip install -r requirements.txt
-```
+Outputs per match (`data/outputs/<match.id>/`, git-ignored):
 
-### Add Roboflow API Key:
-1. Create a file in the root directory named: `config.py`.
-2. Add the folowing in `config.py`: 
-```python
-ROBOFLOW_API_KEY = 'your_roboflow_api_key_here'
-```
-Replace the placeholder value with your actual Roboflow API key.
+| File | Content |
+|---|---|
+| `object_tracks.jsonl` | one line per frame: players, goalkeepers, referees, ball — bbox, club, pitch projection, speed, ball possession |
+| `keypoint_tracks.jsonl` | detected pitch keypoints per frame |
+| `report.md`, `team_summary.json` | possession %, possession time, visible distance, top speed, time per third |
+| `track_stats.csv` | per track: club, visible time, distance, max/avg speed, time on the ball |
+| `annotated.mp4` | annotated broadcast + 2D pitch view |
 
-### Train the Models:
-Before running the analysis, you need to train the models. The training notebooks are located in the [models/train](models/train) subfolder. You will find two notebooks: [`object_detection_train.ipynb`](models/train/object_detection/object_detection_train.ipynb) and [`keypoints_detection_train.ipynb`](models/train/keypoints_detection/keypoints_detection_train.ipynb).
+### Models
 
-Open each notebook and modify the `RESULTS_DIR` parameter to ensure it points to the latest training run (e.g., `trainx`, where x is the index of the latest run).
+The detection weights are not in the repo. Train them with the notebooks in
+[`models/train`](models/train) (they pull datasets from Roboflow; put `ROBOFLOW_API_KEY = "..."` in
+a git-ignored `config.py`) and save them as:
 
-#### Configure Input and Output Video Paths:
-Edit the [`main.py`](main.py) file to configure the input and output video paths according to your requirements. Make sure the paths are set correctly to ensure the analysis can access the videos.
+- `models/weights/object-detection.pt` — ball / goalkeeper / player / referee (YOLO11)
+- `models/weights/keypoints-detection.pt` — 32 pitch keypoints (YOLO pose)
 
-#### Install Required Dependencies:
-Ensure you have all the necessary dependencies installed. You can use a package manager like pip:
-```bash
-pip install -r requirements.txt
-```
+The public datasets are European broadcasts. **Fine-tuning on a few hundred labelled Botola Pro
+frames** (different camera heights, stadium lighting, artificial pitches, kits) is the first big
+accuracy win — see roadmap.
 
-#### Configure Club Colors:
-Edit the [`main.py`](main.py) file to define the jersey colors of the clubs you want to analyze. Modify the RGB values in the Club object creation section.
+`torch==2.4.1+cu118` needs: `pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu118`
+(or install the torch build matching your GPU / CPU first and remove that line).
 
-#### Run the Script:
-Open a terminal and navigate to the project directory. Execute the [`main.py`](main.py) script to start the analysis:
-```bash
-python main.py
-```
-## 📜 Feature Explanations
+## Known limits (read before trusting numbers)
+
+- **Track IDs are not players.** ByteTrack IDs restart after camera cuts, replays and close-ups,
+  so stats are per track segment. Linking tracks to named players (shirt numbers, line-ups) is on
+  the roadmap.
+- **Only what the camera shows is measured.** Distances are "visible distance", not total running.
+- **Thirds are left/middle/right of the TV picture**; teams change ends at half-time.
+- Shirt-colour team assignment breaks when kits are similar (e.g. two red kits) — calibrate per match,
+  and check the annotated video.
+- Replays and studio segments are not filtered yet; use `start_seconds` / `--section` to cut them.
+
+## Changes from upstream
+
+- `botola/` package: match YAML configs, pipeline builder, post-match report.
+- `run_match.py`, `scripts/download_match.py`, `scripts/suggest_jersey_colors.py`, `scripts/match_report.py`.
+- Tracks saved as JSON Lines (upstream rewrote one JSON array every frame — quadratic on a full match).
+- Pitch size configurable (default 105 × 68 m; upstream assumed 100 × 50 m for speed).
+- Headless mode (`show_preview=False`), no frame dump when no output video, no forced `os._exit`
+  inside `process_video` when called from code, no unbounded per-frame track history in memory.
+- Detections are rescaled from the actual frame size instead of an assumed 1920 × 1080.
+
+## Roadmap
+
+1. **Botola Pro fine-tuning set**: label frames from ~10 matches / different stadiums; retrain both models.
+2. **Replay & close-up filter**: skip non-tactical shots (scene-cut + pitch-keypoint coverage).
+3. **Player identity**: shirt-number OCR + line-up from the match sheet → per-player stats.
+4. **Events**: passes, shots, turnovers from ball possession changes; pressing intensity; team shape
+   (block height, width, line distances) per half.
+5. **Season database**: store every match's outputs; compare teams and players across the Botola Pro season.
+
+## Pipeline details (from upstream)
 
 ### [Comprehensive Object Detection and Tracking](tracking/object_tracker.py)
 Detect and track players, goalkeepers, referees, and footballs using advanced computer vision techniques.

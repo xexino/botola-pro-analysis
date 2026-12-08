@@ -38,6 +38,13 @@ class ObjectTracker(AbstractTracker):
         Returns:
             List[Results]: Detection results for each frame.
         """
+        # Scale detections back to the real input resolution (YouTube clips are often 720p, not 1080p)
+        if frames:
+            h, w = frames[0].shape[:2]
+            self.original_size = (w, h)
+            self.scale_x = w / 1280
+            self.scale_y = h / 1280
+
         # Preprocess: Resize frames to 1280x1280
         resized_frames = [self._preprocess_frame(frame) for frame in frames]
 
@@ -64,8 +71,8 @@ class ObjectTracker(AbstractTracker):
 
         self.current_frame_tracks = self._tracks_mapper(tracks, self.classes)
         
-        # Store the current frame's tracking information in all_tracks
-        self.all_tracks[self.cur_frame] = self.current_frame_tracks.copy()
+        # Note: per-frame history is not kept in memory (a full 90-minute match would exhaust RAM);
+        # use FootballVideoProcessor(save_tracks_dir=...) to persist tracks to disk instead.
 
         # Increment the current frame counter
         self.cur_frame += 1

@@ -11,7 +11,7 @@ from typing import List, Tuple, Optional
 import numpy as np
 
 
-def _convert_frames_to_video(frame_dir: str, output_video: str, fps: float, frame_size: Tuple[int, int]) -> None:
+def _convert_frames_to_video(frame_dir: str, output_video: str, fps: float, frame_size: Optional[Tuple[int, int]] = None) -> None:
     """
     Convert frames in a directory to a video file.
 
@@ -19,18 +19,22 @@ def _convert_frames_to_video(frame_dir: str, output_video: str, fps: float, fram
         frame_dir (str): Directory containing frame images.
         output_video (str): Path to save the output video.
         fps (float): Frames per second for the output video.
-        frame_size (Tuple[int, int]): Size of the frames as (width, height).
+        frame_size (Optional[Tuple[int, int]]): Size of the frames as (width, height).
+            If None, it is read from the first saved frame (works for any input resolution).
     """
-    fourcc = cv2.VideoWriter_fourcc('m', 'p', '4', 'v')
-    out = cv2.VideoWriter(output_video, fourcc, fps, frame_size)
-    
     frame_files = sorted(glob.glob(os.path.join(frame_dir, "*.jpg")))
     frame_count = len(frame_files)
 
     if frame_count <= 0:
-        out.release()
         print("There are no frames to save")
         return
+
+    if frame_size is None:
+        first = cv2.imread(frame_files[0])
+        frame_size = (first.shape[1], first.shape[0])
+
+    fourcc = cv2.VideoWriter_fourcc('m', 'p', '4', 'v')
+    out = cv2.VideoWriter(output_video, fourcc, fps, frame_size)
     
     for filename in frame_files:
         img = cv2.imread(filename)
@@ -41,7 +45,8 @@ def _convert_frames_to_video(frame_dir: str, output_video: str, fps: float, fram
 
 
 def process_video(processor = None, video_source: str = 0, output_video: Optional[str] = "output.mp4", 
-                  batch_size: int = 30, skip_seconds: int = 0) -> None:
+                  batch_size: int = 30, skip_seconds: int = 0, show_preview: bool = True,
+                  force_exit: bool = True) -> None:
     """
     Process a video file or stream, capturing, processing, and displaying frames.
 
@@ -51,6 +56,10 @@ def process_video(processor = None, video_source: str = 0, output_video: Optiona
         output_video (Optional[str], optional): Path to save the output video or None to skip saving.
         batch_size (int, optional): Number of frames to process at once.
         skip_seconds (int, optional): Seconds to skip at the beginning of the video.
+        show_preview (bool, optional): Show a live OpenCV window (needs a desktop; set False on
+            servers / Colab).
+        force_exit (bool, optional): Call os._exit(0) when done (upstream behaviour). Set False to
+            return to the caller, e.g. to build a report afterwards.
     """
     from annotation import AbstractVideoProcessor  # Lazy import
 
@@ -159,25 +168,27 @@ def process_video(processor = None, video_source: str = 0, output_video: Optiona
                     break
                 frame_count, processed_frame = item
 
-                frame_filename = os.path.join(temp_dir, f"frame_{frame_count:06d}.jpg")
-                cv2.imwrite(frame_filename, processed_frame)
+                # Frames are only written to disk when an output video was requested
+                # (a full match is ~135k frames).
+                if output_video is not None:
+                    frame_filename = os.path.join(temp_dir, f"frame_{frame_count:06d}.jpg")
+                    cv2.imwrite(frame_filename, processed_frame)
                 
-                cv2.imshow('Football Analysis', processed_frame)
+                if show_preview:
+                    cv2.imshow('Football Analysis', processed_frame)
 
-                if cv2.waitKey(1) & 0xFF == ord('q'):
-                    print("'q' pressed, initiating shutdown")
-                    stop_event.set()
-                    break
+                    if cv2.waitKey(1) & 0xFF == ord('q'):
+                        print("'q' pressed, initiating shutdown")
+                        stop_event.set()
+                        break
             except queue.Empty:
                 continue
             except Exception as e:
                 print(f"Error displaying frame: {e}")
 
-        cv2.destroyAllWindows()
+        if show_preview:
+            cv2.destroyAllWindows()
         print("Frame display complete")
-
-    width = 1920
-    height = 1080
 
     with tempfile.TemporaryDirectory() as temp_dir:
         try:
@@ -214,7 +225,7 @@ def process_video(processor = None, video_source: str = 0, output_video: Optiona
             # Only convert to video if output_video is not None
             if output_video is not None:
                 print("Converting frames to video...")
-                _convert_frames_to_video(temp_dir, output_video, fps, (width, height))
+                _convert_frames_to_video(temp_dir, output_video, fps)
 
         except Exception as e:
             print(f"An error occurred: {e}")
@@ -222,7 +233,9 @@ def process_video(processor = None, video_source: str = 0, output_video: Optiona
 
         finally:
             cap.release()
-            cv2.destroyAllWindows()
+            if show_preview:
+                cv2.destroyAllWindows()
 
-    print("Video processing completed. Program will now exit.")
-    os._exit(0)  # Force exit the program
+    print("Video processing completed.")
+    if force_exit:
+        os._exit(0)  # Force exit the program

@@ -36,6 +36,13 @@ class KeypointsTracker(AbstractTracker):
         Returns:
             List[Results]: Detected keypoints for each frame
         """
+        # Scale detections back to the real input resolution (YouTube clips are often 720p, not 1080p)
+        if frames:
+            h, w = frames[0].shape[:2]
+            self.original_size = (w, h)
+            self.scale_x = w / 1280
+            self.scale_y = h / 1280
+
         # Adjust contrast before detection for each frame
         contrast_adjusted_frames = [self._preprocess_frame(frame) for frame in frames]
 
