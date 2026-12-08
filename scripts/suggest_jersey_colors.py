@@ -9,6 +9,7 @@ Paste the printed RGB values into your match YAML, then check the saved crops in
 data/outputs/_jersey_samples/ to confirm which cluster is home and which is away.
 """
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -29,6 +30,7 @@ def main() -> int:
     ap.add_argument("--frames", type=int, default=40)
     ap.add_argument("--conf", type=float, default=0.5)
     ap.add_argument("--samples-dir", default="data/outputs/_jersey_samples")
+    ap.add_argument("--json-out", help="also write the suggested colours to this JSON file")
     args = ap.parse_args()
 
     from ultralytics import YOLO
@@ -87,13 +89,23 @@ def main() -> int:
     for k in range(2):
         print(f"team cluster {k}: player_color: [{', '.join(map(str, centers[k]))}]   ({counts[k]} shirts)"
               f"  -> see {out / f'team_cluster_{k}.jpg'}")
+    gk_centers = []
     if len(gk_cols) >= 2:
         gk = KMeans(n_clusters=2, n_init=10, random_state=0).fit(np.array(gk_cols, dtype=float))
-        for k, c in enumerate(gk.cluster_centers_.round().astype(int)):
+        gk_centers = gk.cluster_centers_.round().astype(int).tolist()
+        for k, c in enumerate(gk_centers):
             print(f"goalkeeper cluster {k}: goalkeeper_color: [{', '.join(map(str, c))}]")
-        print("(Goalkeepers are matched to a team by which half of the pitch they stand in — check visually.)")
+        print("(Which goalkeeper belongs to which team is not known — check visually.)")
     else:
         print("Too few goalkeeper detections; pick goalkeeper colours manually from a frame.")
+
+    if args.json_out:
+        Path(args.json_out).write_text(json.dumps({
+            "team_clusters": centers.tolist(),
+            "team_cluster_counts": counts.tolist(),
+            "goalkeeper_clusters": gk_centers,
+            "sample_images": [str(out / f"team_cluster_{k}.jpg") for k in range(2)],
+        }, indent=2))
     return 0
 
 

@@ -7,6 +7,13 @@ footage (YouTube): player/ball/referee tracking, team assignment by shirt colour
 Built on [mradovic38/football-analysis](https://github.com/mradovic38/football-analysis) (MIT,
 imported at commit `1aaac24`). See [LICENSE](LICENSE).
 
+## Quick start on a free GPU (Kaggle)
+
+Open [`notebooks/botola_pro_gpu.ipynb`](notebooks/botola_pro_gpu.ipynb) on **Kaggle** (free GPU, ~30 h/week,
+runs up to 12 h with the browser closed). It trains the models on the first run, gets the match video,
+finds the shirt colours, runs the analysis and shows the report. Setup steps are at the top of the notebook.
+It also runs on Google Colab.
+
 ## Workflow for one match
 
 ```bash
